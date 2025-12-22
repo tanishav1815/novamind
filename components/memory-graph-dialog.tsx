@@ -7,7 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { MemoryGraph } from '../../supermemory/packages/memory-graph/src';
+import { MemoryGraph } from '@supermemory/memory-graph';
+
 import { Button } from '@/components/ui/button';
 import { Network } from 'lucide-react';
 import type { DocumentWithMemories } from '@/lib/types/supermemory';
