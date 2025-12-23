@@ -4,12 +4,13 @@ import type { UIMessage } from 'ai';
 import { DefaultChatTransport } from 'ai';
 import type { Attachment } from '@ai-sdk/ui-utils';
 import { useChat } from '@ai-sdk/react';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { ChatHeader } from '@/components/chat-header';
 import type { Vote } from '@/lib/db/schema';
 import { fetcher, fetchWithErrorHandlers, generateUUID } from '@/lib/utils';
 import { Artifact } from './artifact';
+
 import { MultimodalInput } from './multimodal-input';
 import { Messages } from './messages';
 import type { VisibilityType } from './visibility-selector';
@@ -22,6 +23,9 @@ import { useSearchParams } from 'next/navigation';
 import { useChatVisibility } from '@/hooks/use-chat-visibility';
 import { useAutoResume } from '@/hooks/use-auto-resume';
 import { ChatSDKError } from '@/lib/errors';
+
+/* 🧠 Intent Inbox */
+import { IntentInbox } from '@/components/intent-inbox';
 
 export function Chat({
   id,
@@ -40,10 +44,6 @@ export function Chat({
   session: Session;
   autoResume: boolean;
 }) {
-  console.log(
-    '[CHAT] Component rendered with initialMessages:',
-    initialMessages.length,
-  );
   const { mutate } = useSWRConfig();
 
   const { visibilityType } = useChatVisibility({
@@ -70,10 +70,45 @@ export function Chat({
       api: '/api/chat',
       fetch: fetchWithErrorHandlers,
       prepareSendMessagesRequest({ messages }) {
+        // Get the last message (the one being sent)
+        const lastMessage = messages.at(-1);
+        
+        if (!lastMessage) {
+          throw new Error('No message to send');
+        }
+
+        // Extract text from parts or content
+        let textContent = '';
+        
+        // UIMessage has parts array
+        if (Array.isArray(lastMessage.parts)) {
+          textContent = lastMessage.parts
+            .filter((part: any) => part?.type === 'text')
+            .map((part: any) => part?.text || '')
+            .join('');
+        }
+
+        // Build parts array from message content
+        const parts = [
+          {
+            type: 'text' as const,
+            text: textContent || '',
+          },
+        ];
+
+        // Format the message for the API
+        const formattedMessage = {
+          id: lastMessage.id || generateUUID(),
+          role: 'user' as const,
+          content: textContent || '',
+          parts,
+          createdAt: new Date(),
+        };
+
         return {
           body: {
             id,
-            message: messages.at(-1),
+            message: formattedMessage,
             selectedChatModel: initialChatModel,
             selectedVisibilityType: visibilityType,
           },
@@ -83,14 +118,6 @@ export function Chat({
 
     onFinish: () => {
       mutate(unstable_serialize(getChatHistoryPaginationKey));
-
-      // Disabled message eviction for now
-      // const totalTokens = usage?.totalTokens || 0;
-      // console.log('totalTokens in chat.tsx', totalTokens);
-      // if (totalTokens > 10000) {
-      //   console.log('deleting oldest message in chat.tsx');
-      //   setMessages((messages) => messages.slice(2));
-      // }
     },
 
     onError: (error) => {
@@ -111,25 +138,23 @@ export function Chat({
     setInput('');
   };
 
-  const append = (message: { role: 'user'; content: string }) => {
-    sendMessage({ text: message.content });
+  const append = (message: { role: 'user'; content: string; parts?: any[] }) => {
+    sendMessage({ 
+      text: message.content,
+      // Note: parts will be handled by the transport layer in prepareSendMessagesRequest
+    });
   };
 
   const searchParams = useSearchParams();
   const query = searchParams.get('query');
-
   const [hasAppendedQuery, setHasAppendedQuery] = useState(false);
 
   useEffect(() => {
     if (query && !hasAppendedQuery) {
-      append({
-        role: 'user',
-        content: query,
-      });
-
+      append({ role: 'user', content: query });
       setHasAppendedQuery(true);
     }
-  }, [query, hasAppendedQuery, id]);
+  }, [query, hasAppendedQuery]);
 
   const { data: votes } = useSWR<Array<Vote>>(
     messages.length >= 2 ? `/api/vote?chatId=${id}` : null,
@@ -148,7 +173,7 @@ export function Chat({
 
   return (
     <>
-      <div className="flex flex-col min-w-0 h-dvh bg-background/95 dark:bg-[url(/images/gradient.png)] dark:bg-cover dark:backdrop-blur-3xl">
+      <div className="relative flex flex-col min-w-0 h-dvh bg-background/95 dark:bg-[url(/images/gradient.png)] dark:bg-cover dark:backdrop-blur-3xl">
         <ChatHeader
           chatId={id}
           selectedModelId={initialChatModel}
@@ -187,9 +212,16 @@ export function Chat({
             />
           )}
         </form>
+
+        {/* 🧠 FLOATING INTENT INBOX (ChatGPT-style)
+        {session?.user?.email && (
+          <div className="fixed bottom-24 left-4 z-40 hidden md:block">
+            <IntentInbox containerTag={`user:${session.user.email}`} />
+          </div>
+        )} */}
       </div>
 
-      <Artifact
+      {/* <Artifact
         chatId={id}
         input={input}
         setInput={setInput}
@@ -205,7 +237,7 @@ export function Chat({
         votes={votes}
         isReadonly={isReadonly}
         selectedVisibilityType={visibilityType}
-      />
+      /> */}
     </>
   );
 }

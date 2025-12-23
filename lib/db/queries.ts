@@ -39,10 +39,28 @@ import { ChatSDKError } from '../errors';
 // https://authjs.dev/reference/adapter/drizzle
 
 // biome-ignore lint: Forbidden non-null assertion.
-const client = postgres(process.env.POSTGRES_URL!);
-const db = drizzle(client);
+const USE_MOCK_DB = !process.env.POSTGRES_URL;
+
+let db: any;
+if (!USE_MOCK_DB) {
+  const client = postgres(process.env.POSTGRES_URL!);
+  db = drizzle(client);
+}
+
+// Mock Data Store
+const mockStore = {
+  users: [] as User[],
+  chats: [] as Chat[],
+  messages: [] as DBMessage[],
+  votes: [] as typeof vote.$inferSelect[],
+  documents: [] as typeof document.$inferSelect[],
+  suggestions: [] as Suggestion[],
+};
 
 export async function getUser(email: string): Promise<Array<User>> {
+  if (USE_MOCK_DB) {
+    return mockStore.users.filter(u => u.email === email);
+  }
   try {
     return await db.select().from(user).where(eq(user.email, email));
   } catch (error) {
@@ -56,16 +74,61 @@ export async function getUser(email: string): Promise<Array<User>> {
 export async function createUser(email: string, password: string) {
   const hashedPassword = generateHashedPassword(password);
 
+  if (USE_MOCK_DB) {
+    const newUser: User = {
+      id: generateUUID(),
+      email,
+      password: hashedPassword,
+    };
+    mockStore.users.push(newUser);
+    return;
+  }
+
   try {
     return await db.insert(user).values({ email, password: hashedPassword });
   } catch (error) {
+    console.error('[createUser] Database error:', error);
     throw new ChatSDKError('bad_request:database', 'Failed to create user');
+  }
+}
+
+export async function createUserWithId(id: string, email: string, password: string) {
+  const hashedPassword = generateHashedPassword(password);
+
+  if (USE_MOCK_DB) {
+    const newUser: User = {
+      id,
+      email,
+      password: hashedPassword,
+    };
+    mockStore.users.push(newUser);
+    return;
+  }
+
+  try {
+    return await db.insert(user).values({ id, email, password: hashedPassword });
+  } catch (error) {
+    console.error('[createUserWithId] Database error:', error);
+    throw new ChatSDKError('bad_request:database', 'Failed to create user with ID');
   }
 }
 
 export async function createGuestUser() {
   const email = `guest-${Date.now()}`;
   const password = generateHashedPassword(generateUUID());
+
+  if (USE_MOCK_DB) {
+    const newUser: User = {
+      id: generateUUID(),
+      email,
+      password,
+    };
+    mockStore.users.push(newUser);
+    return [{
+      id: newUser.id,
+      email: newUser.email,
+    }];
+  }
 
   try {
     return await db.insert(user).values({ email, password }).returning({
@@ -91,6 +154,16 @@ export async function saveChat({
   title: string;
   visibility: VisibilityType;
 }) {
+  if (USE_MOCK_DB) {
+    mockStore.chats.push({
+      id,
+      userId,
+      title,
+      visibility,
+      createdAt: new Date(),
+    });
+    return;
+  }
   try {
     return await db.insert(chat).values({
       id,
@@ -100,6 +173,7 @@ export async function saveChat({
       visibility,
     });
   } catch (error) {
+    console.error('[saveChat] Database error:', error);
     throw new ChatSDKError('bad_request:database', 'Failed to save chat');
   }
 }
@@ -134,6 +208,16 @@ export async function getChatsByUserId({
   startingAfter: string | null;
   endingBefore: string | null;
 }) {
+  if (USE_MOCK_DB) {
+    const chats = mockStore.chats
+      .filter(c => c.userId === id)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return {
+      chats: chats.slice(0, limit),
+      hasMore: chats.length > limit,
+    };
+  }
+
   try {
     const extendedLimit = limit + 1;
 
@@ -200,6 +284,9 @@ export async function getChatsByUserId({
 }
 
 export async function getChatById({ id }: { id: string }) {
+  if (USE_MOCK_DB) {
+    return mockStore.chats.find(c => c.id === id);
+  }
   try {
     const [selectedChat] = await db.select().from(chat).where(eq(chat.id, id));
     return selectedChat;
@@ -213,6 +300,10 @@ export async function saveMessages({
 }: {
   messages: Array<DBMessage>;
 }) {
+  if (USE_MOCK_DB) {
+    mockStore.messages.push(...messages);
+    return;
+  }
   try {
     return await db.insert(message).values(messages);
   } catch (error) {
@@ -221,6 +312,11 @@ export async function saveMessages({
 }
 
 export async function getMessagesByChatId({ id }: { id: string }) {
+  if (USE_MOCK_DB) {
+    return mockStore.messages
+      .filter(m => m.chatId === id)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
   try {
     return await db
       .select()
@@ -446,7 +542,7 @@ export async function deleteMessagesByChatIdAfterTimestamp({
         and(eq(message.chatId, chatId), gte(message.createdAt, timestamp)),
       );
 
-    const messageIds = messagesToDelete.map((message) => message.id);
+    const messageIds = messagesToDelete.map((message: { id: string }) => message.id);
 
     if (messageIds.length > 0) {
       await db
@@ -545,7 +641,7 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
       .orderBy(asc(stream.createdAt))
       .execute();
 
-    return streamIds.map(({ id }) => id);
+    return streamIds.map(({ id }: { id: string }) => id);
   } catch (error) {
     throw new ChatSDKError(
       'bad_request:database',
@@ -570,7 +666,7 @@ export async function deleteOldestMessageInChat({
       return null;
     }
 
-    const messageIds = oldestMessage.map((message) => message.id);
+    const messageIds = oldestMessage.map((message: DBMessage) => message.id);
 
     // Delete any votes associated with this message
     await db

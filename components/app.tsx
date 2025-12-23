@@ -1,6 +1,7 @@
 'use client';
 
 import { Sidebar } from './sidebar';
+import { VoiceMode } from './voice-mode';
 import { ChatArea } from './chat-area';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Nav } from './nav';
@@ -52,7 +53,8 @@ export default function App() {
   // Add command menu ref
   const commandMenuRef = useRef<{ setOpen: (open: boolean) => void }>(null);
 
-  const STORAGE_KEY = 'supermemoryConversations';
+  // Use userId in the storage key to scope conversations per user
+  const STORAGE_KEY = userId ? `supermemoryConversations-${userId}` : 'supermemoryConversations';
   const CHAT_ID_KEY = 'supermemoryCurrentChatId';
 
   const removeDraftConversation = useCallback(
@@ -1214,6 +1216,10 @@ export default function App() {
               isCommandMenuOpen={isCommandMenuOpen}
               onScroll={setIsScrolled}
               onSoundToggle={handleSoundToggle}
+              userId={userId}
+              userEmail={null}
+              userName={null}
+              onLogout={() => console.log('Logout clicked')}
             >
               <Nav
                 onNewChat={startNewConversation}
@@ -1269,6 +1275,9 @@ export default function App() {
             />
           </div>
         </div>
+
+        {/* Voice Mode Component */}
+        <VoiceMode />
       </main>
     </div>
   );

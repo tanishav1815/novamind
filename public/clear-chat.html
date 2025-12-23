@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Clear Chat Data</title>
+</head>
+<body>
+    <h1>Clearing chat data...</h1>
+    <script>
+        // Clear all Supermemory-related localStorage
+        Object.keys(localStorage).forEach(key => {
+            if (key.includes('supermemory') || key.includes('Supermemory')) {
+                localStorage.removeItem(key);
+                console.log('Removed:', key);
+            }
+        });
+        
+        // Redirect to home page
+        setTimeout(() => {
+            window.location.href = '/';
+        }, 1000);
+    </script>
+    <p>Redirecting to home page...</p>
+</body>
+</html>

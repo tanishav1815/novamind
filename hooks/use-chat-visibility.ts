@@ -18,7 +18,8 @@ export function useChatVisibility({
   initialVisibilityType: VisibilityType;
 }) {
   const { mutate, cache } = useSWRConfig();
-  const history: ChatHistory = cache.get('/api/history')?.data;
+  const cacheData = cache.get('/api/history');
+  const history = cacheData?.data;
 
   const { data: localVisibility, mutate: setLocalVisibility } = useSWR(
     `${chatId}-visibility`,
@@ -29,10 +30,14 @@ export function useChatVisibility({
   );
 
   const visibilityType = useMemo(() => {
-    if (!history) return localVisibility;
-    const chat = history.chats.find((chat) => chat.id === chatId);
-    if (!chat) return 'private';
-    return chat.visibility;
+    if (!history || !Array.isArray(history)) return localVisibility;
+    
+    // history is an array of pages, each page has { chats: [] }
+    const allChats = history.flatMap((page: any) => page?.chats || []);
+    const chat = allChats.find((c: any) => c?.id === chatId);
+    
+    if (!chat) return localVisibility;
+    return chat.visibility || 'private';
   }, [history, chatId, localVisibility]);
 
   const setVisibilityType = (updatedVisibilityType: VisibilityType) => {

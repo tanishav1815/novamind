@@ -1,26 +1,32 @@
-import { NextResponse } from 'next/server';
-import { auth } from '@/app/(auth)/auth';
-import { deleteMessagesByChatId } from '@/lib/db/queries';
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/db';
+import { message } from '@/lib/db/schema';
+import { eq } from 'drizzle-orm';
 
-export async function DELETE(request: Request) {
+
+export async function DELETE(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const chatId = searchParams.get('id');
+
+  // 🔒 HARD GUARD — prevents UUID crash
+  if (!chatId || chatId === 'undefined') {
+    return NextResponse.json(
+      { error: 'Missing or invalid chatId' },
+      { status: 400 }
+    );
+  }
+
   try {
-    const session = await auth();
-    if (!session) {
-      return new NextResponse('Unauthorized', { status: 401 });
-    }
+    await db
+      .delete(message)
+      .where(eq(message.chatId, chatId));
 
-    const { searchParams } = new URL(request.url);
-    const chatId = searchParams.get('id');
-
-    if (!chatId) {
-      return new NextResponse('Chat ID is required', { status: 400 });
-    }
-
-    await deleteMessagesByChatId({ id: chatId });
-
-    return new NextResponse('Chat cleared successfully', { status: 200 });
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Error clearing chat:', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+    console.error('[CHAT_CLEAR_ERROR]', error);
+    return NextResponse.json(
+      { error: 'Failed to clear chat' },
+      { status: 500 }
+    );
   }
 }

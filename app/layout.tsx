@@ -2,6 +2,8 @@ import { Toaster } from 'sonner';
 import type { Metadata } from 'next';
 import { Space_Grotesk, JetBrains_Mono } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme-provider';
+import { IntentNotificationLayout } from '@/components/intent-notification-layout';
+import { SavedStickyNotesProvider } from '@/lib/contexts/saved-sticky-notes-context';
 
 import './globals.css';
 import { SessionProvider } from 'next-auth/react';
@@ -81,7 +83,13 @@ export default async function RootLayout({
         >
           <Toaster position="top-center" />
           <TooltipProvider>
-            <SessionProvider>{children}</SessionProvider>
+            <SessionProvider>
+              <SavedStickyNotesProvider>
+                <IntentNotificationLayout>
+                  {children}
+                </IntentNotificationLayout>
+              </SavedStickyNotesProvider>
+            </SessionProvider>
           </TooltipProvider>
         </ThemeProvider>
         <Analytics />

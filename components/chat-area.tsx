@@ -75,6 +75,7 @@ export function ChatArea({
   userId,
 }: ChatAreaProps) {
   const [inputValue, setInputValue] = useState(messageDraft);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [submittedForm, setSubmittedForm] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -250,14 +251,25 @@ export function ChatArea({
     }
   };
 
-  const handleSend = (attachments?: Attachment[]) => {
-    if (!inputValue.trim() && (!attachments || attachments.length === 0))
-      return;
+  const handleSend = (files?: File[]) => {
+    if (!inputValue.trim() && (!files || files.length === 0)) return;
+
+    const currentAttachments: Attachment[] = files
+      ? files.map((file) => ({
+          id: crypto.randomUUID(),
+          url: URL.createObjectURL(file),
+          type: file.type.startsWith('image/') ? 'image' : 'file',
+          contentType: file.type,
+          name: file.name,
+          size: file.size,
+        }))
+      : [];
 
     // When sending attachments without text, send empty string (don't show blue bubble)
     const messageContent = inputValue.trim() || '';
-    onSendMessage(messageContent, conversationId || undefined, attachments);
+    onSendMessage(messageContent, conversationId || undefined, currentAttachments);
     setInputValue('');
+    setAttachments([]);
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -742,17 +754,17 @@ export function ChatArea({
           </div>
 
           {/* Input - iMessage style with TipTap - hide for read-only chats */}
-          {!isReadOnly && submittedForm && (
+          {!isReadOnly && (
             <div className="absolute bottom-0 left-0 right-0 z-50 mb-[env(keyboard-inset-height,0px)]">
               <MessageInput
                 message={inputValue}
                 setMessage={handleInputChange}
                 handleSend={handleSend}
                 disabled={false}
-                recipients={activeConversation?.recipients || []}
-                isMobileView={isMobileView ?? false}
+                editor={null}
+                attachments={attachments}
+                setAttachments={setAttachments}
                 conversationId={conversationId ?? undefined}
-                isNewChat={isNewChat}
               />
             </div>
           )}
@@ -1169,17 +1181,17 @@ export function ChatArea({
       </div>
 
       {/* Input - iMessage style with TipTap - hide for read-only chats */}
-      {!isReadOnly && submittedForm && (
+      {!isReadOnly && (
         <div className="absolute bottom-0 left-0 right-0 z-50 mb-[env(keyboard-inset-height,0px)]">
           <MessageInput
             message={inputValue}
             setMessage={handleInputChange}
             handleSend={handleSend}
             disabled={false}
-            recipients={activeConversation?.recipients || []}
-            isMobileView={isMobileView ?? false}
+            editor={null}
+            attachments={attachments}
+            setAttachments={setAttachments}
             conversationId={conversationId ?? undefined}
-            isNewChat={isNewChat}
           />
         </div>
       )}

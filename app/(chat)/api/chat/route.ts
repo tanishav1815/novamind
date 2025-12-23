@@ -11,10 +11,13 @@ import { createWebSearchTool } from '@/lib/ai/tools/web-search-tool';
 import { createMemoryTools } from '@/lib/ai/tools/memory-tools';
 import {
   createStreamId,
+  createUser,
+  createUserWithId,
   deleteChatById,
   getChatById,
   getMessageCountByUserId,
   getMessagesByChatId,
+  getUser,
   saveChat,
   saveMessages,
 } from '@/lib/db/queries';
@@ -60,7 +63,41 @@ export async function POST(request: Request) {
     }
 
     const chat = await getChatById({ id });
+    console.log('[Chat API] Chat lookup result:', { chatExists: !!chat, chatId: id });
+    
     if (!chat) {
+      // Ensure user exists in database before creating chat
+      console.log('[Chat API] No chat found, checking if user exists in database');
+      console.log('[Chat API] Session user:', {
+        id: session.user.id,
+        email: session.user.email,
+      });
+      
+      try {
+        const existingUsers = await getUser(session.user.email!);
+        console.log('[Chat API] Existing users found:', existingUsers.length);
+        
+        if (existingUsers.length === 0) {
+          // User doesn't exist, create it with the session user ID
+          console.log('[Chat API] Creating user in database with ID:', session.user.id);
+          
+          const result = await createUserWithId(
+            session.user.id,
+            session.user.email!,
+            'guest-password-' + session.user.id
+          );
+          
+          console.log('[Chat API] User created successfully:', result);
+        } else {
+          console.log('[Chat API] User already exists:', existingUsers[0]);
+        }
+      } catch (userError) {
+        console.error('[Chat API] Error checking/creating user:', userError);
+        // Rethrow to see the actual error
+        throw userError;
+      }
+
+      console.log('[Chat API] Now creating chat with userId:', session.user.id);
       await saveChat({
         id,
         userId: session.user.id,
@@ -138,11 +175,11 @@ export async function POST(request: Request) {
 
     // Get the API key for Exa tools
     const exaApiKey = process.env.EXA_API_KEY;
-    if (!exaApiKey) {
-      return new ChatSDKError(
-        'bad_request:api',
-        'EXA_API_KEY is not configured',
-      ).toResponse();
+    if (!exaApiKey || exaApiKey === 'disabled') {
+      console.warn(
+        '[Chat API] EXA_API_KEY is not configured or disabled, web search will be unavailable',
+      );
+      // Don't return error, just continue without web search
     }
 
     // Always use user ID as container tag

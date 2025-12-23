@@ -7,7 +7,23 @@ const webSearchSchema = z.object({
   numResults: z.number().int().min(1).max(10).optional().default(5).describe('Number of results to return (1-10)'),
 });
 
-export function createWebSearchTool(exaApiKey: string) {
+export function createWebSearchTool(exaApiKey: string | undefined) {
+  // If no API key or disabled, return a stub tool that explains it's unavailable
+  if (!exaApiKey || exaApiKey === 'disabled') {
+    return tool({
+      description: 'Web search is currently disabled. This tool cannot be used.',
+      inputSchema: webSearchSchema,
+      execute: async () => {
+        return {
+          success: false,
+          error: 'Web search tool is not configured. Set EXA_API_KEY environment variable to enable it.',
+          results: [],
+          count: 0,
+        };
+      },
+    });
+  }
+
   const exa = new ExaClient(exaApiKey);
 
   return tool({

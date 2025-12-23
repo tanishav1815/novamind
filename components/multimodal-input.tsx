@@ -27,6 +27,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown } from 'lucide-react';
 import { useScrollToBottom } from '@/hooks/use-scroll-to-bottom';
 import type { VisibilityType } from './visibility-selector';
+import { VoiceInput } from './voice-input';
 
 function PureMultimodalInput({
   chatId,
@@ -371,7 +372,16 @@ function PureMultimodalInput({
         <AttachmentsButton fileInputRef={fileInputRef} status={status} />
       </div>
 
-      <div className="absolute bottom-0 right-0 p-2 w-fit flex flex-row justify-end">
+      <div className="absolute bottom-0 right-0 p-2 w-fit flex flex-row justify-end items-center gap-2">
+        <VoiceInput
+          onTranscriptReady={(transcript) => {
+            if (!transcript) return;
+            const spacer = input ? ' ' : '';
+            setInput(input + spacer + transcript);
+            adjustHeight();
+          }}
+          disabled={status !== 'ready'}
+        />
         {status === 'submitted' ? (
           <StopButton stop={stop} setMessages={setMessages} />
         ) : (

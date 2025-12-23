@@ -10,6 +10,7 @@ import {
   getMessagesByChatId,
   deleteMessagesByChatId,
 } from '@/lib/db/queries';
+import type { DBMessage } from '@/lib/db/schema';
 import type { VisibilityType } from '@/components/visibility-selector';
 import { myProvider } from '@/lib/ai/providers';
 
@@ -61,7 +62,7 @@ export async function deleteMessagePair({ id }: { id: string }) {
   const [message] = await getMessageById({ id });
   const messages = await getMessagesByChatId({ id: message.chatId });
 
-  const messageIndex = messages.findIndex((m) => m.id === id);
+  const messageIndex = messages.findIndex((m: DBMessage) => m.id === id);
   if (messageIndex === -1) return;
 
   const messagesToDelete = [message.id];

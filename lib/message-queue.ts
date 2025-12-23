@@ -112,8 +112,10 @@ export class MessageQueue {
       // Prepare the message in the format the API expects
       const messageId = crypto.randomUUID();
       const chatId = task.conversation.id;
-      // If content is empty (file-only message), use a placeholder
-      const messageContent = lastUserMessage.content.trim() || "📎 File attachment";
+      
+      // Get the message content - ensure it's never empty to satisfy schema validation
+      const rawContent = lastUserMessage.content.trim();
+      const messageContent = rawContent || "📎 Attachment";
 
       const parts = [
         {
@@ -134,7 +136,7 @@ export class MessageQueue {
           id: messageId,
           createdAt: new Date(),
           role: "user" as const,
-          content: messageContent,
+          content: messageContent, // This now always has at least 1 character
           parts,
         },
         selectedChatModel: "chat-model" as const,
@@ -142,6 +144,13 @@ export class MessageQueue {
       };
 
       // Make API request to your existing chat endpoint
+      console.log('[MessageQueue] Sending request to /api/chat:', {
+        chatId: requestBody.id,
+        messageId: requestBody.message.id,
+        contentLength: requestBody.message.content.length,
+        partsCount: requestBody.message.parts.length,
+      });
+
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -151,8 +160,13 @@ export class MessageQueue {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("API error:", errorText);
-        throw new Error(`API request failed: ${response.status}`);
+        console.error('[MessageQueue] API error response:', {
+          status: response.status,
+          statusText: response.statusText,
+          errorText,
+          requestBody: JSON.stringify(requestBody, null, 2),
+        });
+        throw new Error(`API request failed: ${response.status} - ${errorText}`);
       }
 
       // Handle streaming response (AI SDK v5 format)
@@ -199,11 +213,18 @@ export class MessageQueue {
                 throw new Error(`Stream error: ${parsed.message || 'Unknown error'}`);
               }
             } catch (e) {
+              // If it's a stream error, rethrow it
               if (e instanceof Error && e.message.startsWith('Stream error:')) {
                 throw e;
               }
-              // Ignore parse errors for partial chunks
-              console.debug('Failed to parse stream chunk:', jsonStr);
+              // Otherwise, it's likely a JSON parse error from partial chunks
+              // Only log in development, not in production
+              if (process.env.NODE_ENV === 'development') {
+                console.debug('Failed to parse stream chunk (this is normal for partial chunks):', {
+                  chunk: jsonStr.substring(0, 100), // Only log first 100 chars
+                  error: e instanceof Error ? e.message : String(e)
+                });
+              }
             }
           }
         }

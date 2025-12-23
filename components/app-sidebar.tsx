@@ -2,7 +2,7 @@
 
 import type { User } from 'next-auth';
 
-import { SidebarHistory } from '@/components/sidebar-history';
+import { SidebarTabs } from '@/components/sidebar-tabs';
 import { SidebarUserNav } from '@/components/sidebar-user-nav';
 import {
   Sidebar,
@@ -37,7 +37,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarHistory user={user} />
+        <SidebarTabs user={user} />
       </SidebarContent>
       <SidebarFooter>{user && <SidebarUserNav user={user} />}</SidebarFooter>
     </Sidebar>
